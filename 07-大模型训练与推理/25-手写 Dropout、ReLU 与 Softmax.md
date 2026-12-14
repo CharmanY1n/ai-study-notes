@@ -18,11 +18,12 @@ class Dropout(nn.Module):
     def forward(self, x):
         if not self.training or self.p == 0:
             return x
-        mask = (torch.rand_like(x) >= self.p).to(x.dtype)
+        u = torch.rand(x.shape, dtype=torch.float32, device=x.device)
+        mask = (u >= self.p).to(x.dtype)
         return x * mask / (1 - self.p)
 ```
 
-- `torch.rand_like(x)` 生成与浮点输入同形状、在 $[0,1)$ 上均匀分布的随机张量。
+- `torch.rand_like(x)` 默认跟随输入精度。BF16 在 1 以下能表示的最大值是 0.99609375，若 p=0.999，直接用 BF16 抽样将无法保留任何元素。这里在输入设备上用 FP32 生成随机数，比较后再转换掩码类型。
 - 原记 `mask = (torch.rand_like(x) > self.p).float()`。连续均匀模型下，大于 $p$ 的概率为 $1-p$。布尔值 True 转为 1，False 转为 0。
 - 不缩放时，给定 $x$，保留后输出的条件期望为 $(1-p)x$。除以 $1-p$ 后，$\mathbb E[xm/(1-p)\mid x]=x$。推理时直接返回输入，使训练与测试时该层输出的期望一致。
 - 原页建议 `assert 0 <= p < 1`。**核对**　此简版除以 $1-p$，必须排除 $p=1$。整理时改为显式异常，比较使用 `>=`，掩码转为输入类型以保留浮点精度。调用 `eval()` 切换为推理模式。
@@ -38,6 +39,8 @@ def relu(x):
 
 和 Dropout 一样用掩码。这里逐元素与零比较，正值保留，其余为零。原记 `x * (x > 0).float()`。**核对**　对有限浮点输入成立，掩码取决于输入，不涉及随机采样。
 
+负无穷乘零会得到 NaN。若输入可能含负无穷，用 `torch.relu(x)`。
+
 ## Softmax
 
 对某一行令 $m=\max_jx_j$，则
@@ -49,14 +52,15 @@ $$
 
 ```python
 def softmax(x):
-    max_x = x.max(dim=-1, keepdim=True).values
-    exp_x = torch.exp(x - max_x)
+    z = x.float() if x.dtype in (torch.float16, torch.bfloat16) else x
+    max_x = z.max(dim=-1, keepdim=True).values
+    exp_x = torch.exp(z - max_x)
     return exp_x / exp_x.sum(dim=-1, keepdim=True)
 ```
 
 `max(dim=...)` 返回 `(values, indices)`，所以用 `.values` 取最大值张量。`keepdim=True` 让减法和除法可以广播。
 
-**核对**　减去同一个数等于分子分母同乘 $e^{-m}$，结果不变。有限输入时最大指数为 0，避免正向溢出。若整行均为负无穷，会发生 $-\infty-(-\infty)$，应在掩码逻辑中另行处理。
+**核对**　减去同一个数等于分子分母同乘 $e^{-m}$，结果不变。有限输入时最大的指数自变量为 0，每项至多为 1，但求和仍可能溢出。例如 65,536 项等分数的分母是 65,536，超过 FP16 最大有限值 65,504。以上实现对半精度输入用 FP32 计算并返回概率。若整行均为负无穷，会发生 $-\infty-(-\infty)$，应在掩码逻辑中另行处理。
 
 ## 第二批补记 · Sigmoid、Swish、SiLU 与 GELU
 
