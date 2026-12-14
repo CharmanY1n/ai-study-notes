@@ -72,8 +72,8 @@ $$
 | 指标 | 核对后的含义 |
 |---|---|
 | Recall@K | 前 K 中命中的相关项数除以所有相关项数。分母为 K 时是 Precision@K |
-| NDCG、MRR | 前者考虑相关等级和名次。原文把 MRR 写成“最高相关文档的位置倒数”，应取每题首个相关结果的倒数名次再平均 |
+| NDCG、MRR | 前者考虑相关等级和名次。原文把 MRR 写成“最高相关文档的位置倒数”，应取每次查询首个相关结果的倒数名次再平均 |
 | Faithfulness、Answer Relevance | 结论是否有上下文支持、回答是否切题，分开判断 |
 | Context Precision、引用正确率 | [Context Precision](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/context_precision/) 关注相关上下文及其排序。逐条来源是否支持论断另算引用正确率 |
 
-讲义列 RAGAS、TruLens、DeepEval 为评估工具。定义与例题另见[检索与评估](../05-检索与智能体/18-RAG%20检索、重排与评估.md)。
+讲义列 RAGAS、TruLens、DeepEval 为评估工具。定义与计算示例另见[检索与评估](../05-检索与智能体/18-RAG%20检索、重排与评估.md)。

@@ -54,7 +54,7 @@ $L$ 是层数，$H_{kv}$ 是 KV 头数，$d_h$ 是头维，$b$ 是每个元素�
 
 **MTP 使用模型自己的预测模块**，可省去独立 draft model。原页概括为“一次 forward 预测后续 N 个，下一次验证”。[独立多头 MTP](https://arxiv.org/abs/2404.19737) 可并行预测多个位置，[DeepSeek-V3](https://arxiv.org/abs/2412.19437) 则有顺序依赖的预测模块。具体起草过程取决于实现，见 [vLLM MTP](https://docs.vllm.ai/projects/speculators/en/latest/user_guide/algorithms/mtp/)。
 
-### 手稿的五个追问
+### 多步预测的训练与推理权衡
 
 1. **投机长度**。`num_speculative_tokens` 不宜盲目调大。第 $k$ 个候选之前需要连续接受，若各步条件接受率都是 0.8，连续 5 个都接受的概率约 $0.8^5=0.328$。原记“第 k 个靠盲猜”过强，实际看条件接受率。
 2. **训练难度**。简式 $L=L_{\rm next}+\lambda\sum_k L_{{\rm MTP},k}$。需调节权重，平衡主任务和辅助任务。原页提到“Llama3 MTP 采用更平稳的机制”，未注明具体论文或实现，保留为待核实线索，不归于标准 Llama 3 配置。
