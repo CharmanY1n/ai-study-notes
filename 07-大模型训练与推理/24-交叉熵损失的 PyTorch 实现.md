@@ -23,6 +23,14 @@ $\mathrm{CE}=-\frac1N\sum_{i=1}^N\log P(y=y_i\mid x_i)$。
 import torch
 
 def CE_loss(logits, targets):
+    if logits.ndim != 2 or logits.numel() == 0 or not logits.is_floating_point():
+        raise ValueError("logits must be a nonempty floating [N, C] tensor")
+    if targets.shape != (logits.size(0),) or targets.dtype != torch.long:
+        raise ValueError("targets must be a torch.long vector of length N")
+    if targets.device != logits.device:
+        raise ValueError("logits and targets must be on the same device")
+    if ((targets < 0) | (targets >= logits.size(1))).any():
+        raise ValueError("class indices must be in [0, C)")
     z = logits.float() if logits.dtype in (torch.float16, torch.bfloat16) else logits
     z = z - z.amax(dim=-1, keepdim=True)
     log_probs = z - torch.logsumexp(z, dim=-1, keepdim=True)
@@ -36,6 +44,8 @@ def CE_loss(logits, targets):
 4. 用平移后的得分减去该行的 LogSumExp。直接算 `logits - logsumexp(logits)` 时，即使函数内部做了稳定处理，写回大数时仍可能丢掉小数部分。两个 FP16 得分都为 4096 时，$4096+\log 2$ 会舍入到 4096，导致损失错误地变为零。
 5. `torch.arange` 产生 $0,\ldots,N-1$，即每个样本在 batch 中的索引。
 6. `log_probs[rows, targets]` 用第一个索引选样本，第二个索引选其真实类别，逐对提取 $N$ 个对数概率，再求均值、取负。
+
+**容易忽略的两个反例**　若标签形状为 `[N, 1]`，与行索引 `[N]` 广播后会取出 `[N, N]` 个值。标签 `-1` 会索引最后一类。示例显式拒绝这两种输入。范围检查在 GPU 上可能触发同步，训练时可在数据加载阶段完成。
 
 **核对**　原页的核心公式正确。将手写函数名和变量名统一为 Python 下划线写法，并把原来行内的 `torch.arange(targets.shape[0])` 提出来指定设备。此实现针对非空批次、无类别权重、无忽略标签、无标签平滑的硬标签分类。
 
